@@ -397,12 +397,14 @@ private:
         // be mistaken for an exact solve.
         if (!norms.first.finite || !norms.second.finite)
             throw std::runtime_error("The computed residual is non-finite; check the matrix");
-        // Form the ratio from the scaled parts so it stays finite even when
-        // both norms are near the largest double.
+        // Relative residual ||b - Ax|| / ||b||, computed as
+        // residual scale * (sqrt(residual ssq / rhs ssq) / rhs scale).
+        // The parenthesized factor is formed first, so the result overflows
+        // only if the relative residual itself exceeds the double range.
         const double value = norms.second.scale == 0 ? norms.first.value() :
             norms.first.scale == 0 ? 0.0 :
-            (norms.first.scale / norms.second.scale) *
-                std::sqrt(norms.first.ssq / norms.second.ssq);
+            norms.first.scale *
+                (std::sqrt(norms.first.ssq / norms.second.ssq) / norms.second.scale);
         if (!std::isfinite(value))
             throw std::runtime_error("The computed residual is non-finite; check the matrix");
         return value;
