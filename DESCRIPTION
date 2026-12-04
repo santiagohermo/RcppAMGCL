@@ -1,7 +1,7 @@
 Package: RcppAMGCL
 Type: Package
 Title: Sparse Iterative Solvers with Algebraic Multigrid Preconditioning
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: c(
     person("Santiago", "Hermo", email = "santiago.hermo@monash.edu",
            role = c("aut", "cre", "cph")),

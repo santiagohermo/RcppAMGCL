@@ -1,3 +1,13 @@
+# RcppAMGCL 0.1.1
+
+* The reported residual no longer depends on the range of `long double`.
+  Norms are accumulated with scaled sums of squares in double precision, in
+  units of a power of two near `max(abs(b))`. This fixes a spurious
+  "computed residual is non-finite" error for right-hand sides of extreme
+  magnitude where `long double` has only double range (e.g. under valgrind).
+* Non-finite intermediate residuals are now reported as an error instead of
+  being treated as an exact solve.
+
 # RcppAMGCL 0.1.0
 
 * Add AMG-preconditioned CG and BiCGStab for general `Matrix::dgCMatrix`
