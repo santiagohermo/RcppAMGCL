@@ -109,6 +109,17 @@ local({
     }
 })
 
+# The residual must measure the returned solution even when its per-row error
+# is below the smallest double. With b the smallest subnormal and A = [1.5],
+# the exact x = b / 1.5 rounds to b, so the true relative residual is 0.5.
+local({
+    tiny <- .Machine$double.xmin * 2^-52
+    stopifnot(tiny > 0, tiny / 2 == 0)
+    one <- Matrix::sparseMatrix(i = 1L, j = 1L, x = 1.5, dims = c(1L, 1L))
+    result <- amgcl_solve(one, tiny)
+    stopifnot(identical(result$x, tiny), result$residual == 0.5, !result$converged)
+})
+
 # Symmetric compressed matrices store only one triangle. Expanding either
 # triangle must preserve the matrix, including the natural Matrix-valued RHS.
 for (triangle in c("U", "L")) {
