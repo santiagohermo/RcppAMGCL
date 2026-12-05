@@ -12,7 +12,7 @@ depend on the range of `long double`.
 
 ## Test environments
 
-* Windows 11: R 4.5.3, OpenMP enabled.
+* Windows 11 x64: R 4.5.3 (2026-03-11 ucrt), OpenMP enabled.
 * GitHub Actions: Ubuntu (R 4.3.3, release, devel), Windows (release,
   devel), and macOS (release), each with OpenMP enabled and disabled.
 * GitHub Actions: Ubuntu, R release, tests run with
@@ -23,6 +23,15 @@ Tests and examples use at most two threads.
 
 ## R CMD check results
 
-0 errors | 0 warnings | 0 notes
+0 errors | 0 warnings | 1 note
+
+* checking for future file timestamps ... NOTE
+  unable to verify current time
+
+  This NOTE comes from the local test machine being unable to reach the
+  time server used by this check; it is unrelated to the package.
+
+The full `R CMD check --as-cran` run included online incoming checks,
+tests, examples, and PDF/HTML manuals.
 
 There are no known CRAN reverse dependencies.
