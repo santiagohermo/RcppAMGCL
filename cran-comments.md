@@ -23,13 +23,7 @@ Tests and examples use at most two threads.
 
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note
-
-* checking for future file timestamps ... NOTE
-  unable to verify current time
-
-  This NOTE comes from the local test machine being unable to reach the
-  time server used by this check; it is unrelated to the package.
+0 errors | 0 warnings | 0 notes
 
 The full `R CMD check --as-cran` run included online incoming checks,
 tests, examples, and PDF/HTML manuals.
