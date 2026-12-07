@@ -301,14 +301,13 @@ private:
     double tolerance_;
     std::unique_ptr<Implementation> implementation_;
 
-    // Overflow- and underflow-safe Euclidean norm (LAPACK dnrm2 style):
-    // value() == scale * sqrt(ssq). Uses only double arithmetic, so it does
-    // not depend on the range of long double (which valgrind, for example,
-    // emulates with double range).
+    // Overflow- and underflow-safe Euclidean norm (LAPACK dnrm2 style) in
+    // double arithmetic: value() == scale * sqrt(ssq). finite is false if
+    // any added value was non-finite.
     struct Norm2 {
         double scale = 0;
         double ssq = 1;
-        bool finite = true;  // false once any non-finite value was added
+        bool finite = true;
         void add(double v) {
             if (!std::isfinite(v)) {
                 finite = false;
@@ -393,8 +392,8 @@ private:
                 norms.second.merge(partial.second);
             }
         }
-        // A non-finite row (e.g. Inf - Inf from an overflowing A x) must not
-        // be mistaken for an exact solve.
+        // Any non-finite row residual (e.g. Inf - Inf from an overflowing A x)
+        // is an error.
         if (!norms.first.finite || !norms.second.finite)
             throw std::runtime_error("The computed residual is non-finite; check the matrix");
         // Relative residual ||b - Ax|| / ||b||, computed as
