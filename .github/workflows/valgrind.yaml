@@ -1,0 +1,43 @@
+name: valgrind
+
+# Mirrors CRAN's valgrind check (R -d valgrind on the package tests).
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  valgrind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OMP_THREAD_LIMIT: 2
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          needs: check
+      - name: Install package
+        run: R CMD INSTALL --preclean .
+      - name: Run tests under valgrind
+        shell: bash
+        run: |
+          set -o pipefail
+          R -d "valgrind --tool=memcheck --leak-check=full --track-origins=yes --errors-for-leak-kinds=definite --error-exitcode=1" \
+            --vanilla < tests/solver.R 2>&1 | tee valgrind.log
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: valgrind-log
+          path: valgrind.log

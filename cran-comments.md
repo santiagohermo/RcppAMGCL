@@ -1,31 +1,31 @@
-## Resubmission
+## Update
 
-This is a resubmission. In this version I have:
+This is an update of RcppAMGCL (0.1.0 -> 0.1.1) that fixes the test error
+reported under 'Additional issues' (valgrindExtra) on the CRAN check page.
 
-* Replaced relative links in README.md to files excluded from the package
-  build (benchmarks/README.md, INTERFACE.md, LICENSE.md,
-  validation/README.md) with absolute GitHub URLs.
-
-## Submission
-
-This is the first submission of RcppAMGCL (0.1.0).
+The residual check computed its norms with `long double` `hypot`, which relied
+on the extended range of x87 `long double`. Valgrind emulates `long double`
+with double range, so squaring a right-hand side of magnitude about 1e200
+overflowed and the test reported a non-finite residual. Norms are now
+accumulated with scaled sums of squares in double precision, which does not
+depend on the range of `long double`.
 
 ## Test environments
 
-* Windows 11: R-devel 4.7.0 (2026-10-26 r90766), OpenMP enabled.
+* Windows 11 x64: R 4.5.3 (2026-03-11 ucrt), OpenMP enabled.
 * GitHub Actions: Ubuntu (R 4.3.3, release, devel), Windows (release,
   devel), and macOS (release), each with OpenMP enabled and disabled.
+* GitHub Actions: Ubuntu, R release, tests run with
+  `R -d valgrind --vanilla < tests/solver.R`. The 0.1.0 code reproduces the
+  reported error in this setup; 0.1.1 passes with no valgrind errors.
 
 Tests and examples use at most two threads.
 
 ## R CMD check results
 
-0 errors, 0 warnings, 1 NOTE:
-
-* New submission.
+0 errors | 0 warnings | 0 notes
 
 The full `R CMD check --as-cran` run included online incoming checks,
 tests, examples, and PDF/HTML manuals.
-All 12 GitHub Actions configurations passed.
 
 There are no known CRAN reverse dependencies.

@@ -291,7 +291,7 @@ public:
             if (!std::isfinite(result.error))
                 throw std::runtime_error("AMGCL returned a non-finite error estimate; check the matrix");
         }
-        result.residual = residual(rhs, result.x);
+        result.residual = residual(rhs, result.x, scale);
         result.converged = result.residual <= tolerance_;
         return result;
     }
@@ -301,30 +301,81 @@ private:
     double tolerance_;
     std::unique_ptr<Implementation> implementation_;
 
-    double residual(const std::vector<double>& rhs, const std::vector<double>& x) const {
+    // Overflow- and underflow-safe Euclidean norm (LAPACK dnrm2 style) in
+    // double arithmetic: value() == scale * sqrt(ssq). finite is false if
+    // any added value was non-finite.
+    struct Norm2 {
+        double scale = 0;
+        double ssq = 1;
+        bool finite = true;
+        void add(double v) {
+            if (!std::isfinite(v)) {
+                finite = false;
+                return;
+            }
+            const double a = std::abs(v);
+            if (a == 0) return;
+            if (scale < a) {
+                const double r = scale / a;
+                ssq = 1 + ssq * r * r;
+                scale = a;
+            } else {
+                const double r = a / scale;
+                ssq += r * r;
+            }
+        }
+        void merge(const Norm2& other) {
+            finite = finite && other.finite;
+            if (other.scale == 0) return;
+            if (scale < other.scale) {
+                const double r = scale / other.scale;
+                ssq = other.ssq + ssq * r * r;
+                scale = other.scale;
+            } else {
+                const double r = other.scale / scale;
+                ssq += other.ssq * r * r;
+            }
+        }
+        double value() const { return scale == 0 ? 0 : scale * std::sqrt(ssq); }
+    };
+
+    double residual(const std::vector<double>& rhs, const std::vector<double>& x,
+                    double max_abs_rhs) const {
         // AMG owns the original system matrix at the finest level, including
         // when the hierarchy consists only of its direct coarse solver.
         const Backend::matrix& A = implementation_->system_matrix();
-        using Norms = std::pair<long double, long double>;
+        // Work in units of 2^exponent, the power of two just above max|b|.
+        // Scaling by a power of two is exact, so this measures the solution
+        // actually returned, while keeping per-row residuals near unit size
+        // so they cannot round to zero when b is tiny (or overflow when huge).
+        int exponent = 0;
+        if (max_abs_rhs != 0)
+            std::frexp(max_abs_rhs, &exponent);
+        std::vector<double> scaled_x(x.size());
+        for (std::size_t j = 0; j < x.size(); ++j)
+            scaled_x[j] = std::ldexp(x[j], -exponent);
+        using Norms = std::pair<Norm2, Norm2>;
         const auto accumulate = [&](std::size_t begin, std::size_t end) {
-            Norms norms(0, 0);
+            Norms norms;
             for (std::size_t row = begin; row < end; ++row) {
+                const double scaled_rhs = std::ldexp(rhs[row], -exponent);
                 long double ax = 0;
                 for (std::ptrdiff_t k = A.ptr[row]; k < A.ptr[row + 1]; ++k)
-                    ax += static_cast<long double>(A.val[k]) * x[A.col[k]];
-                norms.first = std::hypot(norms.first, static_cast<long double>(rhs[row]) - ax);
-                norms.second = std::hypot(norms.second, static_cast<long double>(rhs[row]));
+                    ax += static_cast<long double>(A.val[k]) * scaled_x[A.col[k]];
+                norms.first.add(static_cast<double>(
+                    static_cast<long double>(scaled_rhs) - ax));
+                norms.second.add(scaled_rhs);
             }
             return norms;
         };
-        Norms norms(0, 0);
+        Norms norms;
         if (n_ < 32768) {
             norms = accumulate(0, n_);
         } else {
             // Fixed blocks give the same reduction order for any thread count.
-            // Hypot within and between blocks avoids overflow/underflow from
-            // squaring the residual or RHS, including on platforms where
-            // long double has the same range as double. Workers use no R API.
+            // Scaled sums of squares within and between blocks avoid
+            // overflow/underflow from squaring the residual or RHS.
+            // Workers use no R API.
             const std::size_t block_size = 4096;
             const std::ptrdiff_t blocks = static_cast<std::ptrdiff_t>(
                 n_ / block_size + (n_ % block_size != 0));
@@ -337,11 +388,22 @@ private:
                 partials[block] = accumulate(begin, std::min(n_, begin + block_size));
             }
             for (const Norms& partial : partials) {
-                norms.first = std::hypot(norms.first, partial.first);
-                norms.second = std::hypot(norms.second, partial.second);
+                norms.first.merge(partial.first);
+                norms.second.merge(partial.second);
             }
         }
-        const double value = static_cast<double>(norms.second == 0 ? norms.first : norms.first / norms.second);
+        // Any non-finite row residual (e.g. Inf - Inf from an overflowing A x)
+        // is an error.
+        if (!norms.first.finite || !norms.second.finite)
+            throw std::runtime_error("The computed residual is non-finite; check the matrix");
+        // Relative residual ||b - Ax|| / ||b||, computed as
+        // residual scale * (sqrt(residual ssq / rhs ssq) / rhs scale).
+        // The parenthesized factor is formed first, so the result overflows
+        // only if the relative residual itself exceeds the double range.
+        const double value = norms.second.scale == 0 ? norms.first.value() :
+            norms.first.scale == 0 ? 0.0 :
+            norms.first.scale *
+                (std::sqrt(norms.first.ssq / norms.second.ssq) / norms.second.scale);
         if (!std::isfinite(value))
             throw std::runtime_error("The computed residual is non-finite; check the matrix");
         return value;

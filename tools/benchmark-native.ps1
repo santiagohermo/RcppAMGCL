@@ -58,17 +58,19 @@ if (-not $RunOnly) {
     $sourceCommit = (& git -C $repository rev-parse $sourceRevision | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Could not resolve source revision' }
     $source = [IO.File]::ReadAllText($header)
-    $needle = 'result.residual = residual(rhs, result.x);'
-    if (($source.Split(@($needle), [StringSplitOptions]::None).Length - 1) -ne 1) {
+    # Wrap the header's single residual() call, whatever its arguments, in timing code.
+    $found = [regex]::Matches($source, 'result\.residual = residual\([^;]*\);')
+    if ($found.Count -ne 1) {
         throw 'Expected exactly one residual call for temporary instrumentation'
     }
-    $replacement = @'
+    $call = $found[0].Value
+    $replacement = @"
 const auto benchmark_residual_begin = std::chrono::steady_clock::now();
-        result.residual = residual(rhs, result.x);
+        $call
         rcppamgcl_benchmark::residual_seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - benchmark_residual_begin).count();
-'@
-    [IO.File]::WriteAllText($header, $source.Replace($needle, $replacement), $utf8)
+"@
+    [IO.File]::WriteAllText($header, $source.Replace($call, $replacement), $utf8)
     $arguments = @('-std=c++14', '-O2', '-Wall', '-Wextra', '-fopenmp', "-I$include",
                    (Join-Path $repository 'tools/benchmark-native.cpp'), '-o', $executable)
     & $Compiler @arguments
