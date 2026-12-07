@@ -58,8 +58,7 @@ if (-not $RunOnly) {
     $sourceCommit = (& git -C $repository rev-parse $sourceRevision | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Could not resolve source revision' }
     $source = [IO.File]::ReadAllText($header)
-    # Match the residual call with any argument list, so revisions with
-    # different residual() signatures are instrumented with their own call.
+    # Wrap the header's single residual() call, whatever its arguments, in timing code.
     $found = [regex]::Matches($source, 'result\.residual = residual\([^;]*\);')
     if ($found.Count -ne 1) {
         throw 'Expected exactly one residual call for temporary instrumentation'
